@@ -9,7 +9,7 @@ It does not hand you a list of ten trending cities. It asks the questions that a
 Built for travel inside mainland China: it knows the 12306 presale window, Chinese holiday pricing, and carries a queryable library of 163 domestic attractions.
 
 - Version: **1.9.0** · License: MIT
-- Methodology lives in [`chinese-travel-recommend/SKILL.md`](chinese-travel-recommend/SKILL.md); this file covers **how to use it, what it produces, and where it stops**
+- Methodology lives in [`chinese-travel-recommend/SKILL.md`](chinese-travel-recommend/SKILL.md) (index: positioning, hard gates, workflow table) with the step-by-step detail in [`chinese-travel-recommend/steps/`](chinese-travel-recommend/steps/); this file covers **how to use it, what it produces, and where it stops**
 
 ---
 
@@ -62,7 +62,7 @@ flowchart TD
   G --> H[Weighted scoring<br/>overrun by budget mode]
   H --> I[Local first-hand research<br/>pitfalls / timing / local food]
   I --> J[Itinerary + attraction cards]
-  J --> K[12306 trains + Ctrip flights]
+  J --> K[12306 trains + Tongcheng domestic / Ctrip international flights]
   K --> L[Generate HTML + map]
   L --> M[verify_report.py]
   M --> N[Sub-agent final review]
@@ -107,7 +107,8 @@ Paths are relative to this README; the skill itself lives in `chinese-travel-rec
 
 | Path | Purpose |
 |---|---|
-| `chinese-travel-recommend/SKILL.md` | Methodology: input contract, season gate, clustering, scoring, fare discipline, checklist, anti-patterns |
+| `chinese-travel-recommend/SKILL.md` | Index: positioning, hard gates, 16-step workflow table, pointers to `steps/` |
+| `chinese-travel-recommend/steps/` | The methodology itself, one rule per file: four `contract-*.md` (input gate, clarify loop, map mode, season gate), twelve `step-*.md` covering steps 1–16, four `support-*.md` (images, toolchain, anti-patterns, output format) |
 | `chinese-travel-recommend/prompts/season-factcheck.md` | Per-attraction fact-check prompt used before showing the shortlist |
 | `chinese-travel-recommend/prompts/final-review.md` | Whole-report review prompt used before delivery |
 | `chinese-travel-recommend/assets/report-template/` | Report template, opens with empty data; includes four SVG placeholders |

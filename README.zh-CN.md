@@ -9,7 +9,7 @@
 专为国内出行设计：懂 12306 预售期、懂节假日溢价，自带 163 条可查询的国内景点库。
 
 - 版本：**1.9.0**｜许可：MIT
-- 方法论在 [`chinese-travel-recommend/SKILL.md`](chinese-travel-recommend/SKILL.md)，本文只讲**怎么用、产出什么、边界在哪**
+- 方法论在 [`chinese-travel-recommend/SKILL.md`](chinese-travel-recommend/SKILL.md)（索引：定位、硬门槛、工作流总表），逐步细则在 [`chinese-travel-recommend/steps/`](chinese-travel-recommend/steps/)；本文只讲**怎么用、产出什么、边界在哪**
 
 ---
 
@@ -61,7 +61,7 @@ flowchart TD
   G --> H[按权重打分<br/>按预算口径算超支]
   H --> I[本地一手资料<br/>避坑 / 时段 / 老字号]
   I --> J[排行程 + 景点卡片]
-  J --> K[12306 火车 + 携程机票]
+  J --> K[12306 火车 + 同程国内机票 / 携程国际机票]
   K --> L[生成 HTML + 地图]
   L --> M[verify_report.py]
   M --> N[子 agent 终审]
@@ -106,7 +106,8 @@ travel-report/
 
 | 路径 | 作用 |
 |---|---|
-| `chinese-travel-recommend/SKILL.md` | 方法论：输入契约、季节门槛、组群、评分、票价纪律、验证清单、反模式 |
+| `chinese-travel-recommend/SKILL.md` | 索引：定位、硬门槛速查、16 步工作流总表、指向 `steps/` |
+| `chinese-travel-recommend/steps/` | 方法论本体，一条规则一个文件：4 个 `contract-*.md`（输入契约、澄清循环、地图模式、季节门槛）、12 个 `step-*.md`（覆盖第 1–16 步）、4 个 `support-*.md`（图片、工具链、反模式、输出格式） |
 | `chinese-travel-recommend/prompts/season-factcheck.md` | 给用户看名单前的景点级事实核查提示词 |
 | `chinese-travel-recommend/prompts/final-review.md` | 交付前的整体审核提示词 |
 | `chinese-travel-recommend/assets/report-template/` | 报告模板，空数据也能打开；含 4 张 SVG 占位图 |

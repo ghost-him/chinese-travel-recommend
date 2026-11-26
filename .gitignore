@@ -1,0 +1,5 @@
+__pycache__
+# 成品报告：带图片，按 skill 定位不可公开 / 不可提交
+travel-report/
+travel-report.zip
+*.zip

@@ -21,8 +21,9 @@ cp -r assets/report-template ./travel-report
 # 2. 改 data.js（先改 meta，再 clusters，最后 plans）
 #    把 meta.isTemplate 改成 false
 
-# 3. 抓图 + 自检 + 打包
-uv run --no-project scripts/fetch_images.py ./travel-report/images manifest.tsv
+# 3. 抓图 + 自检 + 打包（清单：slug|检索词|目标张数|最小宽度，见 steps/support-images.md）
+#    已知 Commons 精确文件名时才用 fetch_images.py（清单 slug|File:xxx|宽度）
+uv run --no-project scripts/fetch_images_search.py ./travel-report/images manifest.tsv --sources web,bing,commons
 uv run --no-project scripts/verify_report.py ./travel-report
 
 # 3b. 自检/审核报出「图片少于目标」时：生成补抓清单 → 补抓 → 看图 → 写回 imgs
@@ -83,4 +84,4 @@ uv run --no-project scripts/package_report.py ./travel-report
 - `css` 里有外链资源（离线会挂）
 - `data.js` 里仍有 TODO / 占位符
 
-完整规则见上级目录的 `SKILL.md`。
+完整规则见 `../../SKILL.md`（索引与硬门槛）与 `../../steps/`：模板字段对应第 13 步（`../../steps/step-13-14-report-map.md`），图片口径在 `../../steps/support-images.md`，自检会拦的条目以 `../../steps/step-15-16-verify-deliver.md` 为准。本文件与 `js/data.js`、`scripts/verify_report.py` 一样是**镜像**：字段级要求以 `steps/` 为准，改口径时同步这里。
