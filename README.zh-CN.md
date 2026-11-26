@@ -8,7 +8,7 @@
 
 专为国内出行设计：懂 12306 预售期、懂节假日溢价，自带 163 条可查询的国内景点库。
 
-- 版本：**1.8.3**｜许可：MIT
+- 版本：**1.9.0**｜许可：MIT
 - 方法论在 [`chinese-travel-recommend/SKILL.md`](chinese-travel-recommend/SKILL.md)，本文只讲**怎么用、产出什么、边界在哪**
 
 ---
@@ -61,7 +61,7 @@ flowchart TD
   G --> H[按权重打分<br/>按预算口径算超支]
   H --> I[本地一手资料<br/>避坑 / 时段 / 老字号]
   I --> J[排行程 + 景点卡片]
-  J --> K[12306 实查票价]
+  J --> K[12306 火车 + 携程机票]
   K --> L[生成 HTML + 地图]
   L --> M[verify_report.py]
   M --> N[子 agent 终审]
@@ -120,6 +120,7 @@ travel-report/
 | `build_attractions.py` | 抓公开榜单 → 解析 → 去重 → 打标签 → 维基补介绍，生成景点库 |
 | `attractions.py` | 查库：按省/类型/标签/关键词；排除去过、找同类替代；`--all --format compact` 输出整表 |
 | `fetch_rail_fares.py` | 12306 车次 + 各席别实价（自动 cookie、核对实际上车站） |
+| `fetch_flight_fares.py` | 同程国内机票列表实查：航班 + 最低可售起价；城市名自动转三字码，不用登录；国际/港澳台需登录时退出码 3 |
 | `fetch_images.py` | Commons 批量抓图；限速、重试、md5 去重 |
 | `fetch_images_search.py` | 多源检索抓图（百度 / 必应 / Commons / Commons 分类 / Openverse / 维基条目首图），公开搜索引擎优先；不做题材判断，由 AI 逐张看图 |
 | `fetch_geo.py` | 按名称查经纬度（维基坐标 + Wikidata 兜底） |
@@ -138,6 +139,10 @@ cd chinese-travel-recommend
 
 # 车次票价（超出约 14 天预售期会提示「未开售」，不是「无车」）
 uv run --no-project scripts/fetch_rail_fares.py 上海虹桥 黄山北 2026-11-25
+
+# 机票实查（同程国内列表；城市名或三字码；无直飞退出码 2，需登录退出码 3）
+uv run --no-project scripts/fetch_flight_fares.py 杭州 丽江 2026-12-05 --limit 5
+uv run --no-project scripts/fetch_flight_fares.py --from-code PVG --to-code PEK 2026-12-05 --json
 
 # 抓图：清单每行 slug|Commons 文件名|宽度
 uv run --no-project scripts/fetch_images.py ../travel-report/images manifest.tsv --sleep 4
@@ -176,8 +181,10 @@ uv run --no-project scripts/package_report.py ../travel-report out.zip
 ## 已知边界
 
 - **SVG 地图是示意投影**，不是瓦片底图：能看清「谁在谁东北、几段路怎么连」，看不到街道。要真实底图用 `mapMode: "amap"` + 自己的 key，但需联网，且 `file://` 可能被 key 的域名白名单限制。
-- **12306 预售期约 14 天**：远期价格取同车次最近可售日实价，报告写明参考乘车日；铁路票价通常稳定，开售后确认余票即可。机票/酒店/门票仍可能变动。
-- **机票、住宿、部分门票是估算**：标 `estimated` 并给区间，不编造精确数字。
+- **12306 预售期约 14 天**：远期价格取同车次最近可售日实价，报告写明参考乘车日；铁路票价通常稳定，开售后确认余票即可。
+- **国内机票是同程（ly.com）列表实时实查**：`fetch_flight_fares.py` 按目标日期返回航班与最低可售起价；起价是该航班最便宜舱位的列表价，行李额、退改和最终总价以出票页为准。同程没数据时（无直飞 / 未放票 / 人机验证）明确写原因并退回标 `estimated` 的区间，不编造航班。
+- **国际机票改用携程网页列表**：国际/港澳台航线脚本会退出 `3`，并返回携程列表 URL（`source: "ctrip_web"`）。skill 用浏览器打开并读取航班卡片；携程国际列表现测匿名可查。若携程弹出登录框，先问用户：同意就在可见浏览器登录后继续，不同意就用公开网页价标 `estimated`，并写明「非实时报价」。
+- **住宿、部分门票是估算**：标 `estimated` 并给区间，不编造精确数字。
 - **景点开放状态会临时变**：大风封天池、临时闭馆、索道检修都可能发生；报告给的是核对时点的状态，出发前再看一眼官方公告。
 - **行程是骨架，不是精确到分钟的排程**：开放时间、交通、排队都会变；建议出行前在小红书、大众点评等平台再看近期笔记，二次核对。
 - **单城深度游**：支持北京、西安、成都、杭州这类底蕴厚的城市，但 skill 的主场景仍是多个候选地点之间的比较，单城行程同样只能给大概。

@@ -36,6 +36,7 @@ chinese-travel-recommend/
 │  ├─ build_attractions.py      # 抓榜单 → 解析 → 去重 → 打标签 → 补介绍 → JSONL
 │  ├─ attractions.py            # 查库：按省/类型/标签/关键词，排除去过、找同类替代
 │  ├─ fetch_rail_fares.py
+│  ├─ fetch_flight_fares.py     # 同程机票列表实查：航班 + 最低可售起价
 │  ├─ fetch_images.py           # 精确文件名（File:xxx）
 │  ├─ fetch_images_search.py    # 关键词检索抓图（多源并发 + 熔断）
 │  ├─ fetch_geo.py              # 名称 → 经纬度（维基 + Wikidata）
@@ -505,6 +506,22 @@ uv run --no-project scripts/attractions.py --missing-intro               # 还�
 中国铁路必须查 **预售期**：12306 约 14 天，超出窗口返回空——这是「未开售」，不是「无车」。
 铁路票价通常稳定；目标日未开售时，取**最近可售的同车次实际票价**作为参考，标注参考乘车日；开售后主要确认余票和车次，不必担心票价大幅变动。
 
+机票**必须实查**：对每个「出发地 → 候选地」在目标日期跑一次 `fetch_flight_fares.py`，取最低的 2–3 班写进方案：
+
+```bash
+uv run --no-project scripts/fetch_flight_fares.py 杭州 丽江 2026-12-05 --limit 3
+```
+
+返回 TSV：航班号 / 出发 / 到达 / 历时 / 起价 / 舱位，并自带查询时间与来源 URL。`起价` 是该航班当前最低可售舱位的列表价，行李额、退改和最终总价以出票页为准——`note` 必须带上这句话。退出码 2 表示没查到可售直飞航班：写「该日期无直飞/尚未放票」并退回区间估算，**不要写成「无航班」，更不许编造航班号**。城市名自动映射三字码；没有民航机场的城市（如苏州）会报错，改用邻近机场，如 `--from-code PVG`。
+
+**国际/港澳台机票**：脚本返回退出码 3，并在 `--json` 里给出 `source: "ctrip_web"`、`url`（携程单程列表）和 `login_url`。按这个流程走：
+
+1. **用浏览器打开 `url`**（`browser.open({ headed: true })` 或普通标签页），读航班卡片：航司 / 航班号 / 起降时刻 / 机场 / 历时 / 「¥xxx 起 含税价」。携程国际列表现测匿名可查，先不要急着让用户登录。
+2. **若页面弹出登录框**：先问用户「携程要登录才能继续查，要不要现在登录？登录后我查实价；不登录我就用公开网页价估价。」同意就用可见浏览器打开 `login_url`，让用户自己扫码/账号登录；不索要密码、不代填验证码。登录后回到列表继续，查到的价标 `verified`。
+3. **用户不登录 / 页面查不到**：用公开网页（航司官网、OTA 公开页、公开搜索）取区间价，标 `estimated`，`source` 写具体网页域名，`note` 写「公开网络估价，非实时报价；登录后可查实价」。不得把估价写成实查，也不得编造航班号。
+
+国内航班仍用上面的同程脚本。
+
 每个价格对象：
 
 ```json
@@ -520,6 +537,21 @@ uv run --no-project scripts/attractions.py --missing-intro               # 还�
 }
 ```
 
+机票用同一结构，`source` 写 `同程机票列表 fetch_flight_fares.py`，并带上航班号与时刻：
+
+```json
+{
+  "value": 470,
+  "currency": "CNY",
+  "class": "经济舱起价",
+  "source": "同程机票列表 fetch_flight_fares.py",
+  "queried_at": "2026-11-26T18:30+08:00",
+  "valid_for": "2026-12-05",
+  "confidence": "verified",
+  "note": "FM9103 07:00 虹桥T2 → 09:00 大兴，3.2折经济舱；列表起价，行李额与最终总价以出票页为准"
+}
+```
+
 **唯一费用公式（页面 / `calc_budget.py` / 复审共用，不得另写一套）**：
 
 ```
@@ -532,8 +564,8 @@ total_i = cost_i × (1 + bufferPct / 100)
 ```
 
 规则：
-- `verified` 才能写具体数字；机票/住宿/门票没实查就写区间 + `estimated`；
-- 页面必须显示查询时间与适用日期；铁路票价稳定，但机票/住宿/门票要加一句「价格可能变动」；
+- `verified` 才能写具体数字；高铁（12306）和机票（同程列表）实查后可以写具体数字；住宿/门票没实查就写区间 + `estimated`；
+- 页面必须显示查询时间与适用日期；铁路票价稳定，机票波动大，两者都要加一句「价格可能变动，出票前复核」；
 - 车次必须核对**实际发车站**（同一条线常有虹桥/上海南/松江三个上车点，票价不同）；
 - **金额不许手写**：`clusters[].note`、`plans[].why`、`costs.notes`、`verdict` 里出现的「人均 ¥X / 超 ¥Y / 余 ¥Z」必须由 `costs` 字段推出来，再用 `calc_budget.py` 按上面的唯一公式反算一次。手写金额与字段打架是最常见的 blocker；
 - **`costs.travelers[i].rail` 只含出发地到组合开始位置（及返程）的大交通**，不含组合内城际/市内；组合内交通统一放 `costs.groupTransport`，否则会和 `onSite` 重复计算。大额体验（滑雪、温泉、索道、出海）单独列出价格；
@@ -632,6 +664,7 @@ travel-report/
 9. 风土人情与景点提示都有本地一手来源；**关键结论必须 ≥2 个独立来源**，只有 1 个的结论删掉或补到 2 个；门票/时间以官方公告为准；
 10. **群数 ≥ 用户点名数 + max(3, 5 − 点名数)，总数 ≥5**（少于 5 个直接不合格）；风格不重复，且**同一群内城市同省或相邻省、任一段 ≤2 小时**；邻近同质城市已合并成群，每段群内交通有时长与票价；页面展示名写成「地点 · 一句吸引人的话」，**不出现「XX群」**，`clusters[].name` 不得以「群」结尾（内部名放 `internalName`）；
 11. 车次发车站与真实站点一致（用 `fetch_rail_fares.py` 复核，别凭记忆）；
+11b. 机票（>1500 km 或用户要求坐飞机）用 `fetch_flight_fares.py` 实查目标日：写航班号/时刻/起价，保留脚本打印的查询时间与来源；退出码 2 时写「无直飞/未放票」并退回估算，不能编航班；**退出码 3（国际/港澳台）改用携程网页列表**：打开 JSON 里的 `url` 读航班卡片；若要求登录，先问用户，同意就登录后继续，不同意就用公开网页价标 `estimated`；
 12. **每个推荐的地点都有一份完整方案 tab**，切换后行程 / 景点 / 交通 / 费用齐全（不是只有首选有详情）；用户明确不要方案的闭园/已去过候选除外，只出原因卡或进「已替你排除」；
 13. 每个方案有一张路线地图：SVG 模式点位坐标齐全、与实际地理位置一致、密集点位有避让；amap 模式有 key 且标注需联网；页面内没有 `http(s)` 图片引用；
 14. 用户提过的每一个候选（第 0 问的答案）都有交代：正常候选有完整方案；闭园/已去过的有二次确认结果（未回复标「未确认」），明确不要方案的出原因卡或进「已替你排除」，不能直接消失；
@@ -666,6 +699,7 @@ travel-report/
 | `build_attractions.py` | 抓取公开榜单 → 解析 → 去重 → 打标签 → 维基补介绍，生成景点库 JSONL | `uv run --no-project scripts/build_attractions.py --enrich` |
 | `attractions.py` | 查景点库：按省/类型/标签/关键词筛选，排除去过的地方，找同类替代；`--all --format compact` 输出整表快照（约 11k 字符） | `uv run --no-project scripts/attractions.py --similar 泸沽湖` |
 | `fetch_rail_fares.py` | 12306 车次 + 各席别实价；自动带 cookie、核对实际发车站；空结果时提示「可能未开售」 | `uv run --no-project scripts/fetch_rail_fares.py 上海虹桥 泉州南 2026-11-25 O` |
+| `fetch_flight_fares.py` | 同程机票列表实查：航班 + 最低可售起价；城市名自动转三字码，打印查询时间与来源；退出码 2 = 无直飞/未放票，3 = 需登录（国际/港澳台，先问用户） | `uv run --no-project scripts/fetch_flight_fares.py 杭州 丽江 2026-12-05 --limit 5` |
 | `fetch_images.py` | Commons 批量抓图；限速、重试、md5 去重、尺寸校验 | `uv run --no-project scripts/fetch_images.py images manifest.tsv --sleep 4` |
 | `fetch_images_search.py` | **多源检索抓图**（百度图片 / 必应图片 / Commons 搜索 / Commons 分类 / 维基首图 / Openverse），公开搜索引擎优先，各自限速 + 熔断 + md5 去重；不做题材判断 | `uv run --no-project scripts/fetch_images_search.py images manifest.tsv` |
 | `verify_report.py` | 报告包静态自检（图片/重复/跨点位复用/外链/占位符/价格结构/季节与预算口径）；`--topup-tsv` 直接生成缺图补抓清单 | `uv run --no-project scripts/verify_report.py travel-report --topup-tsv topup.tsv` |
@@ -771,6 +805,8 @@ uv run --no-project scripts/fetch_images_search.py travel-report/images manifest
 - ❌ 图不是那个地方就放上去——同名景点、绘画、卫星图、邻近城市都不行
 - ❌ 抓完不看图，直接把脚本返回的所有图片塞进报告
 - ❌ 交付一个需要 `npm install` 才能看的报告
+- ❌ 机票不实查，直接写「约 ¥800」或编一个航班号/时刻——用 `fetch_flight_fares.py`，查不到就说查不到
+- ❌ 把同程列表「起价」说成含行李、含退改的总价——必须注明口径以出票页为准
 
 ## 输出格式
 

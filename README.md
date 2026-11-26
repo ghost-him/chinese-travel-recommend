@@ -8,7 +8,7 @@ It does not hand you a list of ten trending cities. It asks the questions that a
 
 Built for travel inside mainland China: it knows the 12306 presale window, Chinese holiday pricing, and carries a queryable library of 163 domestic attractions.
 
-- Version: **1.8.3** · License: MIT
+- Version: **1.9.0** · License: MIT
 - Methodology lives in [`chinese-travel-recommend/SKILL.md`](chinese-travel-recommend/SKILL.md); this file covers **how to use it, what it produces, and where it stops**
 
 ---
@@ -62,7 +62,7 @@ flowchart TD
   G --> H[Weighted scoring<br/>overrun by budget mode]
   H --> I[Local first-hand research<br/>pitfalls / timing / local food]
   I --> J[Itinerary + attraction cards]
-  J --> K[12306 fare lookup]
+  J --> K[12306 trains + Ctrip flights]
   K --> L[Generate HTML + map]
   L --> M[verify_report.py]
   M --> N[Sub-agent final review]
@@ -121,6 +121,7 @@ Paths are relative to this README; the skill itself lives in `chinese-travel-rec
 | `build_attractions.py` | Scrape public rankings → parse → dedupe → tag → enrich intros → JSONL |
 | `attractions.py` | Query the library by province/type/tag/keyword; exclude visited, find alternatives; `--all --format compact` dumps the whole pool |
 | `fetch_rail_fares.py` | 12306 trains and per-class fares, with cookie handling and real departure-station checks |
+| `fetch_flight_fares.py` | Live flight list + lowest bookable fare from the Tongcheng (ly.com) domestic list; city names auto-mapped to IATA codes, no login; exit `3` for login-gated international routes |
 | `fetch_images.py` | Bulk Commons download by exact file name; rate limit, retry, md5 dedupe |
 | `fetch_images_search.py` | Multi-source image search (Baidu / Bing / Commons / Commons categories / Openverse / Wikipedia lead image), public search engines first; no topic filtering — the AI inspects every image |
 | `fetch_geo.py` | Name → coordinates (Wikipedia coordinates, Wikidata P625 fallback) |
@@ -139,6 +140,10 @@ cd chinese-travel-recommend
 
 # Rail fares (beyond the ~14-day 12306 presale window it reports "not on sale", not "no train")
 uv run --no-project scripts/fetch_rail_fares.py 上海虹桥 黄山北 2026-11-25
+
+# Flight fares (Tongcheng domestic list; city names or IATA codes; exits 2 when no direct flight, 3 when login is required)
+uv run --no-project scripts/fetch_flight_fares.py 杭州 丽江 2026-12-05 --limit 5
+uv run --no-project scripts/fetch_flight_fares.py --from-code PVG --to-code PEK 2026-12-05 --json
 
 # Images: manifest lines are slug|Commons file name|width
 uv run --no-project scripts/fetch_images.py ../travel-report/images manifest.tsv --sleep 4
@@ -177,8 +182,10 @@ uv run --no-project scripts/package_report.py ../travel-report out.zip
 ## Known limits
 
 - **The SVG map is a schematic projection**, not tiles: it shows relative positions and how segments connect, not streets. For a real basemap use `mapMode: "amap"` with your own key — it needs network and `file://` may hit the key's referer allowlist.
-- **12306 presale is about 14 days**: for later dates the report quotes the same train's most recent available fare, labels the reference date, and notes that rail fares are usually stable; confirm seat availability once sales open. Flights, hotels and tickets can move.
-- **Flights, hotels and some tickets are estimates**: marked `estimated` with ranges; no fake precision.
+- **12306 presale is about 14 days**: for later dates the report quotes the same train's most recent available fare, labels the reference date, and notes that rail fares are usually stable; confirm seat availability once sales open.
+- **Domestic flight fares are looked up live on Tongcheng (ly.com)**: `fetch_flight_fares.py` returns the flights and lowest bookable fare for the exact date. The number is the list "from" price for the cheapest cabin; baggage, changes and the final total are confirmed on the booking page. If Tongcheng shows no data (no direct flight, not yet on sale, or a captcha), the report says so and falls back to a marked estimate instead of inventing a flight.
+- **International flights use Ctrip's web list**: for international/regional routes the script exits `3` and returns a Ctrip list URL (`source: "ctrip_web"`). The skill opens it in a browser and reads the flight cards; Ctrip's international list works anonymously in testing. If Ctrip shows a login prompt, the skill asks the user first: log in in a visible browser and continue, or decline and use public web prices marked `estimated` ("not a live quote").
+- **Hotels and some tickets are estimates**: marked `estimated` with ranges; no fake precision.
 - **Attraction status changes**: strong winds close the Tianchi, museums close temporarily, cable cars go into maintenance. Status is as-of-check-time; confirm official notices before departure.
 - **Itineraries are approximate, not minute-level**: opening hours, transport and queues can change. Treat the report as a skeleton and cross-check recent notes on Xiaohongshu, Dianping and other travel platforms before booking.
 - **Deep single-city travel** is supported for a few cities with enough depth (Beijing, Xi'an, Chengdu, Hangzhou), but the skill is optimized for comparing candidate clusters; single-city itineraries are still approximate.
